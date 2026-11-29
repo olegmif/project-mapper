@@ -21,7 +21,7 @@ pending
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from project_mapper.models import ObjectType, TaskStatus
+from mapper.models import ObjectType, TaskStatus
 
 @dataclass(frozen=True)
 class ResearchObject:
