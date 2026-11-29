@@ -1,24 +1,24 @@
 # TASK-009. Определить интерфейс хранилища
-Статус
-pending
+## Статус
+done
 
-Зависимости
-TASK-006
+## Зависимости
+- TASK-006
+- TASK-007
 
-TASK-007
-
-Цель
+## Цель
 Определить контракт доступа к состоянию (SQLite), чтобы анализатор, планировщик и отчёт не зависели от конкретной реализации хранилища.
 
-Разрешённые файлы
-project_mapper/interfaces.py
+## Разрешённые файлы
+`docs/tasks/TASK-006.md`
+`docs/tasks/TASK-007.md`
+`mapper/interfaces.py`
+`tests/unit/test_interfaces_state.py`
 
-tests/unit/test_interfaces_state.py
-
-Публичный интерфейс
-python
+## Публичный интерфейс
+```python
 from typing import Protocol
-from project_mapper.models import (
+from mapper.models import (
     ResearchObject, AnalysisTask, AnalysisResult, RunStatistics,
     ObjectType, TaskStatus,
 )
@@ -37,33 +37,27 @@ class StateStoreProtocol(Protocol):
     def reset_processing_tasks(self) -> int: ...
     def delete_object(self, relative_path: str) -> None: ...
     def get_statistics(self) -> RunStatistics: ...
-Требования
-Использовать typing.Protocol.
+```
 
-Контракт покрывает: инициализацию, закрытие, upsert объектов, чтение объектов и детей, очередь задач, смену статусов, сохранение и чтение результатов, сброс processing → pending, удаление объектов, статистику.
+## Требования
+- Использовать typing.Protocol.
+- Контракт покрывает: инициализацию, закрытие, upsert объектов, чтение объектов и детей, очередь задач, смену статусов, сохранение и чтение результатов, сброс processing → pending, удаление объектов, статистику.
+- Контракт не содержит методов, зависящих от конкретной схемы SQLite.
+- Не импортировать sqlite3 и сторонние библиотеки.
+- Использовать type hints.
 
-Контракт не содержит методов, зависящих от конкретной схемы SQLite.
+## Тесты
+- `StateStoreProtocol` — Protocol.
+- Поддельная in-memory реализация удовлетворяет контракту (структурно).
+- Метод `reset_processing_tasks` присутствует.
+- Сигнатуры соответствуют контракту.
 
-Не импортировать sqlite3 и сторонние библиотеки.
+## Критерии приёмки
+- Контракт импортируется.
+- Методы соответствуют требованиям ТЗ (раздел 18).
+- Тесты проходят.
 
-Использовать type hints.
-
-Тесты
-StateStoreProtocol — Protocol.
-
-Поддельная in-memory реализация удовлетворяет контракту (структурно).
-
-Метод reset_processing_tasks присутствует.
-
-Сигнатуры соответствуют контракту.
-
-Критерии приёмки
-Контракт импортируется.
-
-Методы соответствуют требованиям ТЗ (раздел 18).
-
-Тесты проходят.
-
-Команда проверки
-bash
+## Команда проверки
+```bash
 python -m pytest tests/unit/test_interfaces_state.py -q
+```
