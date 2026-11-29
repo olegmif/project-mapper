@@ -31,8 +31,8 @@ def main(argv: list[str] | None = None) -> int:
 ```
 
 ## Требования
-- Создать пакет `project_mapper/` с `__init__.py`, содержащим `__version__`.
-- Создать точку входа `project_mapper.py` с функцией `main(argv) -> int`.
+- Создать пакет `mapper/` с `__init__.py`, содержащим `__version__`.
+- Создать точку входа `run.py` с функцией `main(argv) -> int`.
 - `main` пока возвращает `0` и больше ничего не делает.
 - В `run` должно быть `if __name__ == "__main__": raise SystemExit(main())`.
 - Создать каталоги тестов с `__init__.py`.
