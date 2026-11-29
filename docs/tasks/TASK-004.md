@@ -1,6 +1,6 @@
 # TASK-004. Определить типы объектов исследования
 ## Статус
-pending
+done
 
 ## Зависимости
 TASK-002
@@ -9,9 +9,9 @@ TASK-002
 Определить перечисление типов объектов исследования, используемое во всех последующих модулях.
 
 ## Разрешённые файлы
-`docs/tasks/TASK-002.md`
-`project_mapper/models.py`
-`tests/unit/test_models_object_types.py`
+- `docs/tasks/TASK-002.md`
+- `mapper/models.py`
+- `tests/unit/test_models_object_types.py`
 
 ## Публичный интерфейс
 ```python
