@@ -1,22 +1,23 @@
 # TASK-006. Создать модели данных
-Статус
+## Статус
 pending
 
-Зависимости
-TASK-004
+## Зависимости
+- TASK-004
+- TASK-005
 
-TASK-005
-
-Цель
+## Цель
 Определить dataclass-модели объекта исследования, задачи, результата и статистики, которые станут контрактом между сканером, хранилищем, анализатором и отчётом.
 
-Разрешённые файлы
-project_mapper/models.py
+## Разрешённые файлы
 
-tests/unit/test_models_dataclasses.py
+- `docs/tasks/TASK-004.md`
+- `docs/tasks/TASK-005.md`
+- `mapper/models.py`
+- `tests/unit/test_models_dataclasses.py`
 
-Публичный интерфейс
-python
+## Публичный интерфейс
+```python
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -70,41 +71,28 @@ class RunStatistics:
     completion_tokens: int = 0
     errors: int = 0
     status: str = "pending"
-Требования
-Использовать dataclasses.dataclass.
+```    
 
-ResearchObject — иммутабельный (frozen=True).
+## Требования
+- Использовать `dataclasses.dataclass`.
+- `ResearchObject` — иммутабельный (`frozen=True`).
+- `AnalysisResult` содержит версию промпта, идентификатор модели, fingerprint конфигурации, профиль сервера, токены (в т.ч. reasoning).
+- `RunStatistics` содержит поля из примера статистики ТЗ (раздел 20).
+- Использовать type hints.
+- Не импортировать сторонние библиотеки.
 
-Поля соответствуют требованиям ТЗ (раздел 18): путь, тип, родитель, размер, читаемость, исключение и причина, хеш.
+## Тесты
+- Все dataclass'ы создаются с валидными значениями.
+- `ResearchObject` неизменяем (попытка присваивания вызывает `FrozenInstanceError`).
+- Значения по умолчанию `RunStatistics` равны нулю / "pending".
+- `AnalysisResult` корректно хранит None в токен-полях.
+- Сериализация через `dataclasses.asdict` работает.
 
-AnalysisResult содержит версию промпта, идентификатор модели, fingerprint конфигурации, профиль сервера, токены (в т.ч. reasoning).
+## Критерии приёмки
+- Модели импортируются.
+- Тесты проходят.
 
-RunStatistics содержит поля из примера статистики ТЗ (раздел 20).
-
-Использовать type hints.
-
-Не импортировать сторонние библиотеки.
-
-Не добавлять поля, отсутствующие в ТЗ.
-
-Тесты
-Все dataclass'ы создаются с валидными значениями.
-
-ResearchObject неизменяем (попытка присваивания вызывает FrozenInstanceError).
-
-Значения по умолчанию RunStatistics равны нулю / "pending".
-
-AnalysisResult корректно хранит None в токен-полях.
-
-Сериализация через dataclasses.asdict работает.
-
-Критерии приёмки
-Модели импортируются.
-
-Поля соответствуют ТЗ.
-
-Тесты проходят.
-
-Команда проверки
-bash
+## Команда проверки
+```bash
 python -m pytest tests/unit/test_models_dataclasses.py -q
+```

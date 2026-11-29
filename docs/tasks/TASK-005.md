@@ -9,8 +9,8 @@ TASK-002
 Определить перечисление статусов обработки задач, используемое в хранилище и планировщике.
 
 ## Разрешённые файлы
-- `docs/tasks/TASK-002`
-- `project_mapper/models.py`
+- `docs/tasks/TASK-002.md`
+- `mapper/models.py`
 - `tests/unit/test_models_statuses.py`
 
 ## Публичный интерфейс
