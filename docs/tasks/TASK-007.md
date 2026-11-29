@@ -1,6 +1,6 @@
 # TASK-007. Создать иерархию исключений
 ## Статус
-pending
+done
 
 ## Зависимости
 TASK-002
@@ -10,7 +10,7 @@ TASK-002
 
 ## Разрешённые файлы
 - `docs/tasks/TASK-002.md`
-- `project_mapper/errors.py`
+- `mapper/errors.py`
 - `tests/unit/test_errors.py`
 
 ## Публичный интерфейс

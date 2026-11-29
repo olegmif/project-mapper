@@ -1,22 +1,22 @@
 # TASK-008. Определить интерфейс LLM-клиента
-Статус
+## Статус
 pending
 
-Зависимости
-TASK-006
+## Зависимости
+- TASK-006
+- TASK-007
 
-TASK-007
-
-Цель
+## Цель
 Определить независимый контракт LLM-клиента, чтобы анализатор не зависел от конкретной реализации HTTP и его можно было заменить тестовой реализацией.
 
-Разрешённые файлы
-project_mapper/interfaces.py
+## Разрешённые файлы
+- `mapper/interfaces.py`
+- `tests/unit/test_interfaces_llm.py`
+- `docs/tasks/TASK-006.md`
+- `docs/tasks/TASK-007.md`
 
-tests/unit/test_interfaces_llm.py
-
-Публичный интерфейс
-python
+## Публичный интерфейс
+```python
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -44,39 +44,31 @@ class LLMClientProtocol(Protocol):
     def list_models(self) -> list[str]: ...
     def generate(self, request: LLMRequest) -> LLMResponse: ...
     def close(self) -> None: ...
-Требования
-Использовать typing.Protocol (без наследования от abc.ABC).
+```
 
-LLMRequest содержит только системный и пользовательский промпты текущей задачи, параметры генерации и extra_body.
 
-LLMRequest не содержит истории сообщений, tools, ссылок на отчёт.
+## Требования
+- Использовать typing.Protocol (без наследования от abc.ABC).
+- `LLMRequest` содержит только системный и пользовательский промпты текущей задачи, параметры генерации и `extra_body`.
+- `LLMRequest` не содержит истории сообщений, tools, ссылок на отчёт.
+- `LLMResponse` содержит финальный текст, finish_reason, токены (включая reasoning и cached), метрики времени.
+- `LLMClientProtocol` содержит методы проверки сервера, списка моделей, генерации и закрытия.
+- Не импортировать httpx и сторонние библиотеки.
+- Использовать type hints.
 
-LLMResponse содержит финальный текст, finish_reason, токены (включая reasoning и cached), метрики времени.
+## Тесты
+- `LLMClientProtocol` — Protocol.
+- Поддельный класс с нужными методами проходит isinstance-проверку через runtime_checkable (если он объявлен) или структурную проверку.
+- `LLMRequest` не содержит полей messages, tools, history.
+- `LLMResponse` хранит None в токен-полях.
+- frozen-датаклассы неизменяемы.
 
-LLMClientProtocol содержит методы проверки сервера, списка моделей, генерации и закрытия.
+## Критерии приёмки
+- Контракт импортируется.
+- Запрос не содержит запрещённых полей.
+- Тесты проходят.
 
-Не импортировать httpx и сторонние библиотеки.
-
-Использовать type hints.
-
-Тесты
-LLMClientProtocol — Protocol.
-
-Поддельный класс с нужными методами проходит isinstance-проверку через runtime_checkable (если он объявлен) или структурную проверку.
-
-LLMRequest не содержит полей messages, tools, history.
-
-LLMResponse хранит None в токен-полях.
-
-frozen-датаклассы неизменяемы.
-
-Критерии приёмки
-Контракт импортируется.
-
-Запрос не содержит запрещённых полей.
-
-Тесты проходят.
-
-Команда проверки
-bash
+## Команда проверки
+```bash
 python -m pytest tests/unit/test_interfaces_llm.py -q
+````
