@@ -263,3 +263,442 @@ def select_profile(config: AppConfig, profile_name: str | None) -> ProfileSettin
     if not available:
         raise ConfigError("No profiles available")
     raise ConfigError(f"Multiple profiles available and no choice specified. Available profiles: {available}")
+
+import copy
+
+# Sentinel used to explicitly reset a field to None (e.g. model).
+RESET = object()
+
+
+def _merge_dict(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in override.items():
+        if value is None:
+            continue
+        merged[key] = value
+    return merged
+
+
+def _merge_generation(
+    base: GenerationSettings,
+    override: dict[str, Any] | GenerationSettings | None,
+) -> GenerationSettings:
+    if override is None:
+        return base
+    if isinstance(override, GenerationSettings):
+        temperature = override.temperature if override.temperature is not None else base.temperature
+        top_p = override.top_p if override.top_p is not None else base.top_p
+        max_tokens = override.max_tokens if override.max_tokens is not None else base.max_tokens
+        seed = override.seed if override.seed is not None else base.seed
+        stop = list(override.stop) if override.stop is not None else list(base.stop)
+        stream = override.stream if override.stream is not None else base.stream
+        extra_body = _merge_dict(base.extra_body, override.extra_body)
+        return GenerationSettings(
+            temperature=temperature,
+            top_p=top_p,
+            max_tokens=max_tokens,
+            seed=seed,
+            stop=stop,
+            stream=stream,
+            extra_body=extra_body,
+        )
+    if isinstance(override, dict):
+        data: dict[str, Any] = {
+            "temperature": base.temperature,
+            "top_p": base.top_p,
+            "max_tokens": base.max_tokens,
+            "seed": base.seed,
+            "stop": list(base.stop),
+            "stream": base.stream,
+            "extra_body": dict(base.extra_body),
+        }
+        for key, value in override.items():
+            if value is None:
+                continue
+            if key == "extra_body":
+                data["extra_body"] = _merge_dict(base.extra_body, value)
+            elif key == "stop":
+                data["stop"] = list(value)
+            else:
+                data[key] = value
+        return GenerationSettings(
+            temperature=data["temperature"],
+            top_p=data["top_p"],
+            max_tokens=data["max_tokens"],
+            seed=data["seed"],
+            stop=data["stop"],
+            stream=data["stream"],
+            extra_body=data["extra_body"],
+        )
+    raise TypeError(f"Unsupported generation override: {override!r}")
+
+
+def _merge_profile(
+    base: ProfileSettings,
+    override: ProfileSettings | dict[str, Any] | None,
+) -> ProfileSettings:
+    if override is None:
+        return base
+    if isinstance(override, ProfileSettings):
+        base_url = override.base_url if override.base_url is not None else base.base_url
+        model = override.model if override.model is not None else base.model
+        api_key_env = override.api_key_env if override.api_key_env is not None else base.api_key_env
+        headers = _merge_dict(base.headers, override.headers)
+        context_size = override.context_size if override.context_size is not None else base.context_size
+        system_prompt_reserve = override.system_prompt_reserve if override.system_prompt_reserve is not None else base.system_prompt_reserve
+        chat_template_reserve = override.chat_template_reserve if override.chat_template_reserve is not None else base.chat_template_reserve
+        output_token_reserve = override.output_token_reserve if override.output_token_reserve is not None else base.output_token_reserve
+        max_file_tokens = override.max_file_tokens if override.max_file_tokens is not None else base.max_file_tokens
+        max_summary_tokens = override.max_summary_tokens if override.max_summary_tokens is not None else base.max_summary_tokens
+        connect_timeout_seconds = override.connect_timeout_seconds if override.connect_timeout_seconds is not None else base.connect_timeout_seconds
+        read_timeout_seconds = override.read_timeout_seconds if override.read_timeout_seconds is not None else base.read_timeout_seconds
+        generation = _merge_generation(base.generation, override.generation)
+        extra_body = _merge_dict(base.extra_body, override.extra_body)
+        return ProfileSettings(
+            base_url=base_url,
+            model=model,
+            api_key_env=api_key_env,
+            headers=headers,
+            context_size=context_size,
+            system_prompt_reserve=system_prompt_reserve,
+            chat_template_reserve=chat_template_reserve,
+            output_token_reserve=output_token_reserve,
+            max_file_tokens=max_file_tokens,
+            max_summary_tokens=max_summary_tokens,
+            connect_timeout_seconds=connect_timeout_seconds,
+            read_timeout_seconds=read_timeout_seconds,
+            generation=generation,
+            extra_body=extra_body,
+        )
+    if isinstance(override, dict):
+        data = {
+            "base_url": base.base_url,
+            "model": base.model,
+            "api_key_env": base.api_key_env,
+            "headers": dict(base.headers),
+            "context_size": base.context_size,
+            "system_prompt_reserve": base.system_prompt_reserve,
+            "chat_template_reserve": base.chat_template_reserve,
+            "output_token_reserve": base.output_token_reserve,
+            "max_file_tokens": base.max_file_tokens,
+            "max_summary_tokens": base.max_summary_tokens,
+            "connect_timeout_seconds": base.connect_timeout_seconds,
+            "read_timeout_seconds": base.read_timeout_seconds,
+            "generation": base.generation,
+            "extra_body": dict(base.extra_body),
+        }
+        for key, value in override.items():
+            if value is None:
+                continue
+            if value is RESET:
+                data[key] = None
+                continue
+            if key == "headers":
+                data["headers"] = _merge_dict(base.headers, value)
+            elif key == "extra_body":
+                data["extra_body"] = _merge_dict(base.extra_body, value)
+            elif key == "generation":
+                data["generation"] = _merge_generation(base.generation, value)
+            elif key in ("base_url", "model", "api_key_env", "context_size", "system_prompt_reserve",
+                         "chat_template_reserve", "output_token_reserve", "max_file_tokens",
+                         "max_summary_tokens", "connect_timeout_seconds", "read_timeout_seconds"):
+                data[key] = value
+        return ProfileSettings(
+            base_url=data["base_url"],
+            model=data["model"],
+            api_key_env=data["api_key_env"],
+            headers=data["headers"],
+            context_size=data["context_size"],
+            system_prompt_reserve=data["system_prompt_reserve"],
+            chat_template_reserve=data["chat_template_reserve"],
+            output_token_reserve=data["output_token_reserve"],
+            max_file_tokens=data["max_file_tokens"],
+            max_summary_tokens=data["max_summary_tokens"],
+            connect_timeout_seconds=data["connect_timeout_seconds"],
+            read_timeout_seconds=data["read_timeout_seconds"],
+            generation=data["generation"],
+            extra_body=data["extra_body"],
+        )
+    raise TypeError(f"Unsupported profile override: {override!r}")
+
+
+def _merge_analysis(
+    base: AnalysisSettings,
+    override: AnalysisSettings | dict[str, Any] | None,
+) -> AnalysisSettings:
+    if override is None:
+        return base
+    if isinstance(override, AnalysisSettings):
+        stage_overrides = dict(base.stage_overrides)
+        for key, gen in override.stage_overrides.items():
+            if key in stage_overrides:
+                stage_overrides[key] = _merge_generation(stage_overrides[key], gen)
+            else:
+                stage_overrides[key] = copy.deepcopy(gen)
+        return AnalysisSettings(
+            max_file_description_words=override.max_file_description_words,
+            max_directory_description_words=override.max_directory_description_words,
+            max_project_description_words=override.max_project_description_words,
+            stage_overrides=stage_overrides,
+        )
+    if isinstance(override, dict):
+        data: dict[str, Any] = {
+            "max_file_description_words": base.max_file_description_words,
+            "max_directory_description_words": base.max_directory_description_words,
+            "max_project_description_words": base.max_project_description_words,
+            "stage_overrides": dict(base.stage_overrides),
+        }
+        for key, value in override.items():
+            if value is None:
+                continue
+            if key == "stage_overrides":
+                stage = dict(data["stage_overrides"])
+                for name, gen in value.items():
+                    if name in stage:
+                        stage[name] = _merge_generation(stage[name], gen)
+                    else:
+                        stage[name] = copy.deepcopy(gen) if not isinstance(gen, dict) else _merge_generation(GenerationSettings(), gen)
+                data["stage_overrides"] = stage
+            elif key in ("max_file_description_words", "max_directory_description_words", "max_project_description_words"):
+                data[key] = value
+        return AnalysisSettings(
+            max_file_description_words=data["max_file_description_words"],
+            max_directory_description_words=data["max_directory_description_words"],
+            max_project_description_words=data["max_project_description_words"],
+            stage_overrides=data["stage_overrides"],
+        )
+    raise TypeError(f"Unsupported analysis override: {override!r}")
+
+
+def _merge_execution(
+    base: ExecutionSettings,
+    override: ExecutionSettings | dict[str, Any] | None,
+) -> ExecutionSettings:
+    if override is None:
+        return base
+    if isinstance(override, ExecutionSettings):
+        return ExecutionSettings(
+            max_retries=override.max_retries,
+            timeout_seconds=override.timeout_seconds,
+            connect_timeout_seconds=override.connect_timeout_seconds,
+            report_every=override.report_every,
+            parallel_requests=override.parallel_requests,
+        )
+    if isinstance(override, dict):
+        data: dict[str, Any] = {
+            "max_retries": base.max_retries,
+            "timeout_seconds": base.timeout_seconds,
+            "connect_timeout_seconds": base.connect_timeout_seconds,
+            "report_every": base.report_every,
+            "parallel_requests": base.parallel_requests,
+        }
+        for key, value in override.items():
+            if value is None:
+                continue
+            if key in data:
+                data[key] = value
+        return ExecutionSettings(
+            max_retries=data["max_retries"],
+            timeout_seconds=data["timeout_seconds"],
+            connect_timeout_seconds=data["connect_timeout_seconds"],
+            report_every=data["report_every"],
+            parallel_requests=data["parallel_requests"],
+        )
+    raise TypeError(f"Unsupported execution override: {override!r}")
+
+
+def _merge_output(
+    base: OutputSettings,
+    override: OutputSettings | dict[str, Any] | None,
+) -> OutputSettings:
+    if override is None:
+        return base
+    if isinstance(override, OutputSettings):
+        return OutputSettings(
+            map_path=override.map_path,
+            overview_path=override.overview_path,
+            generate_overview=override.generate_overview,
+        )
+    if isinstance(override, dict):
+        data = {
+            "map_path": base.map_path,
+            "overview_path": base.overview_path,
+            "generate_overview": base.generate_overview,
+        }
+        for key, value in override.items():
+            if value is None:
+                continue
+            if key in data:
+                data[key] = value
+        return OutputSettings(
+            map_path=data["map_path"],
+            overview_path=data["overview_path"],
+            generate_overview=data["generate_overview"],
+        )
+    raise TypeError(f"Unsupported output override: {override!r}")
+
+
+def _merge_scan(
+    base: ScanSettings,
+    override: ScanSettings | dict[str, Any] | None,
+) -> ScanSettings:
+    if override is None:
+        return base
+    if isinstance(override, ScanSettings):
+        return ScanSettings(
+            include=list(override.include),
+            exclude=list(override.exclude),
+            disable_default_excludes=override.disable_default_excludes,
+            follow_symlinks=override.follow_symlinks,
+        )
+    if isinstance(override, dict):
+        data = {
+            "include": list(base.include),
+            "exclude": list(base.exclude),
+            "disable_default_excludes": base.disable_default_excludes,
+            "follow_symlinks": base.follow_symlinks,
+        }
+        for key, value in override.items():
+            if value is None:
+                continue
+            if key == "include" or key == "exclude":
+                data[key] = list(value)
+            elif key in ("disable_default_excludes", "follow_symlinks"):
+                data[key] = value
+        return ScanSettings(
+            include=data["include"],
+            exclude=data["exclude"],
+            disable_default_excludes=data["disable_default_excludes"],
+            follow_symlinks=data["follow_symlinks"],
+        )
+    raise TypeError(f"Unsupported scan override: {override!r}")
+
+
+def merge_configs(
+    defaults: AppConfig,
+    file_config: AppConfig | None,
+    profile_override: ProfileSettings | None,
+    cli_overrides: dict[str, object],
+) -> AppConfig:
+    merged: AppConfig = copy.deepcopy(defaults)
+
+    # Apply file config.
+    if file_config is not None:
+        profiles: dict[str, ProfileSettings] = dict(merged.profiles)
+        for key, profile in file_config.profiles.items():
+            if key in profiles:
+                profiles[key] = _merge_profile(profiles[key], profile)
+            else:
+                profiles[key] = copy.deepcopy(profile)
+        merged = AppConfig(
+            default_profile=file_config.default_profile if file_config.default_profile is not None else merged.default_profile,
+            profiles=profiles,
+            analysis=_merge_analysis(merged.analysis, file_config.analysis),
+            execution=_merge_execution(merged.execution, file_config.execution),
+            output=_merge_output(merged.output, file_config.output),
+            scan=_merge_scan(merged.scan, file_config.scan),
+        )
+
+    # Apply profile override to the selected profile.
+    if profile_override is not None:
+        key = merged.default_profile
+        if key is None:
+            if len(merged.profiles) == 1:
+                key = next(iter(merged.profiles))
+            else:
+                key = None
+        if key is not None and key in merged.profiles:
+            merged = AppConfig(
+                default_profile=merged.default_profile,
+                profiles={
+                    k: (_merge_profile(v, profile_override) if k == key else v)
+                    for k, v in merged.profiles.items()
+                },
+                analysis=merged.analysis,
+                execution=merged.execution,
+                output=merged.output,
+                scan=merged.scan,
+            )
+
+    # Apply CLI overrides.
+    if cli_overrides:
+        merged = copy.deepcopy(merged)
+        default_profile = cli_overrides.get("default_profile")
+        if default_profile is not None:
+            merged_default_profile = default_profile
+        else:
+            merged_default_profile = merged.default_profile
+
+        analysis = cli_overrides.get("analysis")
+        merged_analysis = _merge_analysis(merged.analysis, analysis) if analysis is not None else merged.analysis
+
+        execution = cli_overrides.get("execution")
+        merged_execution = _merge_execution(merged.execution, execution) if execution is not None else merged.execution
+
+        output = cli_overrides.get("output")
+        merged_output = _merge_output(merged.output, output) if output is not None else merged.output
+
+        scan = cli_overrides.get("scan")
+        merged_scan = _merge_scan(merged.scan, scan) if scan is not None else merged.scan
+
+        merged_profiles: dict[str, ProfileSettings] = dict(merged.profiles)
+        profiles_override = cli_overrides.get("profiles")
+        if profiles_override is not None and isinstance(profiles_override, dict):
+            for key, value in profiles_override.items():
+                if key in merged_profiles:
+                    merged_profiles[key] = _merge_profile(merged_profiles[key], value)
+                else:
+                    if isinstance(value, ProfileSettings):
+                        merged_profiles[key] = copy.deepcopy(value)
+                    else:
+                        merged_profiles[key] = _merge_profile(
+                            ProfileSettings(
+                                base_url="",
+                                model=None,
+                                api_key_env=None,
+                                headers={},
+                                context_size=0,
+                                system_prompt_reserve=0,
+                                chat_template_reserve=0,
+                                output_token_reserve=0,
+                                max_file_tokens=0,
+                                max_summary_tokens=0,
+                                connect_timeout_seconds=0.0,
+                                read_timeout_seconds=0.0,
+                                generation=GenerationSettings(),
+                                extra_body={},
+                            ),
+                            value,
+                        )
+
+        selected_key = merged_default_profile
+        if selected_key is None:
+            if len(merged_profiles) == 1:
+                selected_key = next(iter(merged_profiles))
+        if selected_key is not None and selected_key in merged_profiles:
+            profile_override_fields: dict[str, Any] = {}
+            for key in (
+                "model", "base_url", "api_key_env", "headers", "context_size",
+                "system_prompt_reserve", "chat_template_reserve",
+                "output_token_reserve", "max_file_tokens", "max_summary_tokens",
+                "connect_timeout_seconds", "read_timeout_seconds",
+                "generation", "extra_body",
+            ):
+                if key in cli_overrides:
+                    profile_override_fields[key] = cli_overrides[key]
+            if profile_override_fields:
+                merged_profiles = {
+                    k: (_merge_profile(v, profile_override_fields) if k == selected_key else v)
+                    for k, v in merged_profiles.items()
+                }
+
+        merged = AppConfig(
+            default_profile=merged_default_profile,
+            profiles=merged_profiles,
+            analysis=merged_analysis,
+            execution=merged_execution,
+            output=merged_output,
+            scan=merged_scan,
+        )
+
+    return merged
