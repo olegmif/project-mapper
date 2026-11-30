@@ -244,3 +244,22 @@ def load_config_file(path: Path) -> AppConfig:
         output=output,
         scan=scan,
     )
+
+
+def select_profile(config: AppConfig, profile_name: str | None) -> ProfileSettings:
+    if profile_name is not None:
+        if profile_name in config.profiles:
+            return config.profiles[profile_name]
+        available = list(config.profiles)
+        raise ConfigError(f"Profile '{profile_name}' not found. Available profiles: {available}")
+    if config.default_profile is not None:
+        if config.default_profile in config.profiles:
+            return config.profiles[config.default_profile]
+        available = list(config.profiles)
+        raise ConfigError(f"Default profile '{config.default_profile}' not found. Available profiles: {available}")
+    if len(config.profiles) == 1:
+        return next(iter(config.profiles.values()))
+    available = list(config.profiles)
+    if not available:
+        raise ConfigError("No profiles available")
+    raise ConfigError(f"Multiple profiles available and no choice specified. Available profiles: {available}")
