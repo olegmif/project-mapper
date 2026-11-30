@@ -1,0 +1,59 @@
+{
+  "default_profile": "main",
+  "profiles": {
+    "main": {
+      "base_url": "http://example.com/v1",
+      "model": "gpt-test",
+      "api_key_env": "API_KEY",
+      "headers": {"Authorization": "Bearer token"},
+      "context_size": 8192,
+      "system_prompt_reserve": 512,
+      "chat_template_reserve": 256,
+      "output_token_reserve": 1024,
+      "max_file_tokens": 4096,
+      "max_summary_tokens": 4096,
+      "connect_timeout_seconds": 5.0,
+      "read_timeout_seconds": 120.0,
+      "generation": {
+        "temperature": 0.3,
+        "top_p": 0.9,
+        "max_tokens": 512,
+        "seed": 42,
+        "stop": ["END"],
+        "stream": true,
+        "extra_body": {"foo": "bar"}
+      },
+      "extra_body": {"key": "value"}
+    }
+  },
+  "analysis": {
+    "max_file_description_words": 150,
+    "max_directory_description_words": 250,
+    "max_project_description_words": 600,
+    "stage_overrides": {
+      "summarize": {
+        "temperature": 0.2,
+        "max_tokens": 1024
+      }
+    }
+  },
+  "execution": {
+    "max_retries": 3,
+    "timeout_seconds": 300.0,
+    "connect_timeout_seconds": 5.0,
+    "report_every": 2,
+    "parallel_requests": 2
+  },
+  "output": {
+    "map_path": "MAP.md",
+    "overview_path": "OVERVIEW.md",
+    "generate_overview": false
+  },
+  "scan": {
+    "include": ["src"],
+    "exclude": ["tests"],
+    "disable_default_excludes": true,
+    "follow_symlinks": true
+  },
+  "unknown_field": "ignored"
+}
