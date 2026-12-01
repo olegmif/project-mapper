@@ -1,0 +1,25 @@
+{
+  "url": "http://127.0.0.1:8080/v1/chat/completions",
+  "model": "VisualInference/Inkling-2-Mini-MLX-2bit",
+  "parameters": {
+    "max_completion_tokens": 16384,
+    "temperature": 0.6,
+    "reasoning_effort": "low",
+    "store": false,
+    "stream": false
+  },
+  "project_root": ".",
+  "input_files": [
+    "mapper/config.py",
+    "docs/tasks/TASK-015.005.md"
+  ],
+  "edit_files": [
+    "mapper/config.py"
+  ],
+  "new_files": [
+    "tests/unit/test_config_metadata.py"
+  ],
+  "prompt_file": "prompt.md",
+  "timeout_seconds": 3600,
+  "log_dir": "/tmp/local-agent"
+}
