@@ -1,9 +1,42 @@
+import inspect
 from dataclasses import dataclass, field
 from typing import Any
 
 
+class _TrackedConfig:
+    @property
+    def explicit_fields(self) -> frozenset[str]:
+        return self._explicit_fields
+
+
+def _track_explicit(cls: type) -> type:
+    original_init = cls.__init__
+    params = [p for p in inspect.signature(cls).parameters.values() if p.name != "self"]
+
+    def __init__(self, *args, **kwargs):
+        explicit: list[str] = []
+        for index, _value in enumerate(args):
+            if index < len(params):
+                explicit.append(params[index].name)
+        explicit.extend(kwargs)
+        original_init(self, *args, **kwargs)
+        object.__setattr__(self, "_explicit_fields", frozenset(explicit))
+
+    cls.__init__ = __init__
+    return cls
+
+
+def _set_explicit_fields(obj: _TrackedConfig, explicit: frozenset[str]) -> None:
+    object.__setattr__(obj, "_explicit_fields", explicit)
+
+
+def _present_fields(data: dict[str, Any], names: tuple[str, ...]) -> frozenset[str]:
+    return frozenset(name for name in names if name in data)
+
+
+@_track_explicit
 @dataclass(frozen=True)
-class GenerationSettings:
+class GenerationSettings(_TrackedConfig):
     temperature: float = 0.1
     top_p: float | None = None
     max_tokens: int = 1024
@@ -13,8 +46,9 @@ class GenerationSettings:
     extra_body: dict[str, Any] = field(default_factory=dict)
 
 
+@_track_explicit
 @dataclass(frozen=True)
-class ProfileSettings:
+class ProfileSettings(_TrackedConfig):
     base_url: str
     model: str | None
     api_key_env: str | None
@@ -31,16 +65,18 @@ class ProfileSettings:
     extra_body: dict[str, Any]
 
 
+@_track_explicit
 @dataclass(frozen=True)
-class AnalysisSettings:
+class AnalysisSettings(_TrackedConfig):
     max_file_description_words: int
     max_directory_description_words: int
     max_project_description_words: int
     stage_overrides: dict[str, GenerationSettings] = field(default_factory=dict)
 
 
+@_track_explicit
 @dataclass(frozen=True)
-class ExecutionSettings:
+class ExecutionSettings(_TrackedConfig):
     max_retries: int
     timeout_seconds: float
     connect_timeout_seconds: float
@@ -48,23 +84,26 @@ class ExecutionSettings:
     parallel_requests: int
 
 
+@_track_explicit
 @dataclass(frozen=True)
-class OutputSettings:
+class OutputSettings(_TrackedConfig):
     map_path: str
     overview_path: str
     generate_overview: bool
 
 
+@_track_explicit
 @dataclass(frozen=True)
-class ScanSettings:
+class ScanSettings(_TrackedConfig):
     include: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
     disable_default_excludes: bool = False
     follow_symlinks: bool = False
 
 
+@_track_explicit
 @dataclass(frozen=True)
-class AppConfig:
+class AppConfig(_TrackedConfig):
     default_profile: str | None
     profiles: dict[str, ProfileSettings]
     analysis: AnalysisSettings
@@ -130,20 +169,23 @@ class ConfigError(Exception):
 
 
 def _generation_from_dict(data: dict[str, Any], default: GenerationSettings) -> GenerationSettings:
-    return GenerationSettings(
-        temperature=data.get("temperature", default.temperature),
-        top_p=data.get("top_p", default.top_p),
-        max_tokens=data.get("max_tokens", default.max_tokens),
-        seed=data.get("seed", default.seed),
-        stop=data.get("stop", list(default.stop)),
-        stream=data.get("stream", default.stream),
-        extra_body=dict(data.get("extra_body", default.extra_body)),
-    )
+    kwargs: dict[str, Any] = {
+        "temperature": data.get("temperature", default.temperature),
+        "top_p": data.get("top_p", default.top_p),
+        "max_tokens": data.get("max_tokens", default.max_tokens),
+        "seed": data.get("seed", default.seed),
+        "stop": list(data["stop"]) if "stop" in data else list(default.stop),
+        "stream": data.get("stream", default.stream),
+        "extra_body": dict(data["extra_body"]) if "extra_body" in data else dict(default.extra_body),
+    }
+    obj = GenerationSettings(**kwargs)
+    _set_explicit_fields(obj, frozenset(key for key in kwargs if key in data))
+    return obj
 
 
 def _profile_from_dict(name: str, data: dict[str, Any], default: ProfileSettings) -> ProfileSettings:
     generation = _generation_from_dict(data.get("generation", {}), default.generation)
-    return ProfileSettings(
+    obj = ProfileSettings(
         base_url=data.get("base_url", default.base_url),
         model=data.get("model", default.model),
         api_key_env=data.get("api_key_env", default.api_key_env),
@@ -159,6 +201,13 @@ def _profile_from_dict(name: str, data: dict[str, Any], default: ProfileSettings
         generation=generation,
         extra_body=dict(data.get("extra_body", default.extra_body)),
     )
+    _set_explicit_fields(obj, _present_fields(data, (
+        "base_url", "model", "api_key_env", "headers", "context_size",
+        "system_prompt_reserve", "chat_template_reserve", "output_token_reserve",
+        "max_file_tokens", "max_summary_tokens", "connect_timeout_seconds",
+        "read_timeout_seconds", "generation", "extra_body",
+    )))
+    return obj
 
 
 def load_config_file(path: Path) -> AppConfig:
@@ -198,6 +247,10 @@ def load_config_file(path: Path) -> AppConfig:
             max_project_description_words=raw_analysis.get("max_project_description_words", default.analysis.max_project_description_words),
             stage_overrides=stage_overrides,
         )
+        _set_explicit_fields(analysis, _present_fields(raw_analysis, (
+            "max_file_description_words", "max_directory_description_words",
+            "max_project_description_words", "stage_overrides",
+        )))
     else:
         analysis = default.analysis
 
@@ -210,6 +263,10 @@ def load_config_file(path: Path) -> AppConfig:
             report_every=raw_execution.get("report_every", default.execution.report_every),
             parallel_requests=raw_execution.get("parallel_requests", default.execution.parallel_requests),
         )
+        _set_explicit_fields(execution, _present_fields(raw_execution, (
+            "max_retries", "timeout_seconds", "connect_timeout_seconds",
+            "report_every", "parallel_requests",
+        )))
     else:
         execution = default.execution
 
@@ -220,6 +277,9 @@ def load_config_file(path: Path) -> AppConfig:
             overview_path=raw_output.get("overview_path", default.output.overview_path),
             generate_overview=raw_output.get("generate_overview", default.output.generate_overview),
         )
+        _set_explicit_fields(output, _present_fields(raw_output, (
+            "map_path", "overview_path", "generate_overview",
+        )))
     else:
         output = default.output
 
@@ -231,12 +291,15 @@ def load_config_file(path: Path) -> AppConfig:
             disable_default_excludes=raw_scan.get("disable_default_excludes", default.scan.disable_default_excludes),
             follow_symlinks=raw_scan.get("follow_symlinks", default.scan.follow_symlinks),
         )
+        _set_explicit_fields(scan, _present_fields(raw_scan, (
+            "include", "exclude", "disable_default_excludes", "follow_symlinks",
+        )))
     else:
         scan = default.scan
 
     default_profile = data.get("default_profile", default.default_profile)
 
-    return AppConfig(
+    app = AppConfig(
         default_profile=default_profile,
         profiles=profiles,
         analysis=analysis,
@@ -244,6 +307,10 @@ def load_config_file(path: Path) -> AppConfig:
         output=output,
         scan=scan,
     )
+    _set_explicit_fields(app, _present_fields(data, (
+        "default_profile", "profiles", "analysis", "execution", "output", "scan",
+    )))
+    return app
 
 
 def select_profile(config: AppConfig, profile_name: str | None) -> ProfileSettings:
@@ -286,13 +353,14 @@ def _merge_generation(
     if override is None:
         return base
     if isinstance(override, GenerationSettings):
-        temperature = override.temperature if override.temperature is not None else base.temperature
-        top_p = override.top_p if override.top_p is not None else base.top_p
-        max_tokens = override.max_tokens if override.max_tokens is not None else base.max_tokens
-        seed = override.seed if override.seed is not None else base.seed
-        stop = list(override.stop) if override.stop is not None else list(base.stop)
-        stream = override.stream if override.stream is not None else base.stream
-        extra_body = _merge_dict(base.extra_body, override.extra_body)
+        explicit = override.explicit_fields
+        temperature = override.temperature if "temperature" in explicit else base.temperature
+        top_p = override.top_p if "top_p" in explicit and override.top_p is not None else base.top_p
+        max_tokens = override.max_tokens if "max_tokens" in explicit else base.max_tokens
+        seed = override.seed if "seed" in explicit and override.seed is not None else base.seed
+        stop = list(override.stop) if "stop" in explicit else list(base.stop)
+        stream = override.stream if "stream" in explicit else base.stream
+        extra_body = _merge_dict(base.extra_body, override.extra_body) if "extra_body" in explicit else dict(base.extra_body)
         return GenerationSettings(
             temperature=temperature,
             top_p=top_p,
@@ -340,20 +408,21 @@ def _merge_profile(
     if override is None:
         return base
     if isinstance(override, ProfileSettings):
-        base_url = override.base_url if override.base_url is not None else base.base_url
-        model = override.model if override.model is not None else base.model
-        api_key_env = override.api_key_env if override.api_key_env is not None else base.api_key_env
-        headers = _merge_dict(base.headers, override.headers)
-        context_size = override.context_size if override.context_size is not None else base.context_size
-        system_prompt_reserve = override.system_prompt_reserve if override.system_prompt_reserve is not None else base.system_prompt_reserve
-        chat_template_reserve = override.chat_template_reserve if override.chat_template_reserve is not None else base.chat_template_reserve
-        output_token_reserve = override.output_token_reserve if override.output_token_reserve is not None else base.output_token_reserve
-        max_file_tokens = override.max_file_tokens if override.max_file_tokens is not None else base.max_file_tokens
-        max_summary_tokens = override.max_summary_tokens if override.max_summary_tokens is not None else base.max_summary_tokens
-        connect_timeout_seconds = override.connect_timeout_seconds if override.connect_timeout_seconds is not None else base.connect_timeout_seconds
-        read_timeout_seconds = override.read_timeout_seconds if override.read_timeout_seconds is not None else base.read_timeout_seconds
-        generation = _merge_generation(base.generation, override.generation)
-        extra_body = _merge_dict(base.extra_body, override.extra_body)
+        explicit = override.explicit_fields
+        base_url = override.base_url if "base_url" in explicit else base.base_url
+        model = override.model if "model" in explicit and override.model is not None else base.model
+        api_key_env = override.api_key_env if "api_key_env" in explicit and override.api_key_env is not None else base.api_key_env
+        headers = _merge_dict(base.headers, override.headers) if "headers" in explicit else dict(base.headers)
+        context_size = override.context_size if "context_size" in explicit else base.context_size
+        system_prompt_reserve = override.system_prompt_reserve if "system_prompt_reserve" in explicit else base.system_prompt_reserve
+        chat_template_reserve = override.chat_template_reserve if "chat_template_reserve" in explicit else base.chat_template_reserve
+        output_token_reserve = override.output_token_reserve if "output_token_reserve" in explicit else base.output_token_reserve
+        max_file_tokens = override.max_file_tokens if "max_file_tokens" in explicit else base.max_file_tokens
+        max_summary_tokens = override.max_summary_tokens if "max_summary_tokens" in explicit else base.max_summary_tokens
+        connect_timeout_seconds = override.connect_timeout_seconds if "connect_timeout_seconds" in explicit else base.connect_timeout_seconds
+        read_timeout_seconds = override.read_timeout_seconds if "read_timeout_seconds" in explicit else base.read_timeout_seconds
+        generation = _merge_generation(base.generation, override.generation) if "generation" in explicit else base.generation
+        extra_body = _merge_dict(base.extra_body, override.extra_body) if "extra_body" in explicit else dict(base.extra_body)
         return ProfileSettings(
             base_url=base_url,
             model=model,
@@ -429,16 +498,18 @@ def _merge_analysis(
     if override is None:
         return base
     if isinstance(override, AnalysisSettings):
+        explicit = override.explicit_fields
         stage_overrides = dict(base.stage_overrides)
-        for key, gen in override.stage_overrides.items():
-            if key in stage_overrides:
-                stage_overrides[key] = _merge_generation(stage_overrides[key], gen)
-            else:
-                stage_overrides[key] = copy.deepcopy(gen)
+        if "stage_overrides" in explicit:
+            for key, gen in override.stage_overrides.items():
+                if key in stage_overrides:
+                    stage_overrides[key] = _merge_generation(stage_overrides[key], gen)
+                else:
+                    stage_overrides[key] = copy.deepcopy(gen)
         return AnalysisSettings(
-            max_file_description_words=override.max_file_description_words,
-            max_directory_description_words=override.max_directory_description_words,
-            max_project_description_words=override.max_project_description_words,
+            max_file_description_words=override.max_file_description_words if "max_file_description_words" in explicit else base.max_file_description_words,
+            max_directory_description_words=override.max_directory_description_words if "max_directory_description_words" in explicit else base.max_directory_description_words,
+            max_project_description_words=override.max_project_description_words if "max_project_description_words" in explicit else base.max_project_description_words,
             stage_overrides=stage_overrides,
         )
     if isinstance(override, dict):
@@ -477,12 +548,13 @@ def _merge_execution(
     if override is None:
         return base
     if isinstance(override, ExecutionSettings):
+        explicit = override.explicit_fields
         return ExecutionSettings(
-            max_retries=override.max_retries,
-            timeout_seconds=override.timeout_seconds,
-            connect_timeout_seconds=override.connect_timeout_seconds,
-            report_every=override.report_every,
-            parallel_requests=override.parallel_requests,
+            max_retries=override.max_retries if "max_retries" in explicit else base.max_retries,
+            timeout_seconds=override.timeout_seconds if "timeout_seconds" in explicit else base.timeout_seconds,
+            connect_timeout_seconds=override.connect_timeout_seconds if "connect_timeout_seconds" in explicit else base.connect_timeout_seconds,
+            report_every=override.report_every if "report_every" in explicit else base.report_every,
+            parallel_requests=override.parallel_requests if "parallel_requests" in explicit else base.parallel_requests,
         )
     if isinstance(override, dict):
         data: dict[str, Any] = {
@@ -514,10 +586,11 @@ def _merge_output(
     if override is None:
         return base
     if isinstance(override, OutputSettings):
+        explicit = override.explicit_fields
         return OutputSettings(
-            map_path=override.map_path,
-            overview_path=override.overview_path,
-            generate_overview=override.generate_overview,
+            map_path=override.map_path if "map_path" in explicit else base.map_path,
+            overview_path=override.overview_path if "overview_path" in explicit else base.overview_path,
+            generate_overview=override.generate_overview if "generate_overview" in explicit else base.generate_overview,
         )
     if isinstance(override, dict):
         data = {
@@ -545,11 +618,12 @@ def _merge_scan(
     if override is None:
         return base
     if isinstance(override, ScanSettings):
+        explicit = override.explicit_fields
         return ScanSettings(
-            include=list(override.include),
-            exclude=list(override.exclude),
-            disable_default_excludes=override.disable_default_excludes,
-            follow_symlinks=override.follow_symlinks,
+            include=list(override.include) if "include" in explicit else list(base.include),
+            exclude=list(override.exclude) if "exclude" in explicit else list(base.exclude),
+            disable_default_excludes=override.disable_default_excludes if "disable_default_excludes" in explicit else base.disable_default_excludes,
+            follow_symlinks=override.follow_symlinks if "follow_symlinks" in explicit else base.follow_symlinks,
         )
     if isinstance(override, dict):
         data = {
@@ -591,7 +665,7 @@ def merge_configs(
             else:
                 profiles[key] = copy.deepcopy(profile)
         merged = AppConfig(
-            default_profile=file_config.default_profile if file_config.default_profile is not None else merged.default_profile,
+            default_profile=file_config.default_profile if "default_profile" in file_config.explicit_fields else merged.default_profile,
             profiles=profiles,
             analysis=_merge_analysis(merged.analysis, file_config.analysis),
             execution=_merge_execution(merged.execution, file_config.execution),
