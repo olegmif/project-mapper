@@ -9,17 +9,10 @@
     "stream": false
   },
   "project_root": ".",
-  "input_files": [
-    "mapper/config.py",
-    "docs/tasks/TASK-015.005.md"
-  ],
-  "edit_files": [
-    "mapper/config.py"
-  ],
-  "new_files": [
-    "tests/unit/test_config_metadata.py"
-  ],
+  "input_files": [],
+  "edit_files": [],
+  "new_files": [],
   "prompt_file": "prompt.md",
   "timeout_seconds": 3600,
-  "log_dir": "/tmp/local-agent"
+  "log_dir": "../../tmp/local-agent"
 }
