@@ -1,6 +1,6 @@
 import inspect
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 
 class _TrackedConfig:
@@ -316,19 +316,19 @@ def load_config_file(path: Path) -> AppConfig:
 def select_profile(config: AppConfig, profile_name: str | None) -> ProfileSettings:
     if profile_name is not None:
         if profile_name in config.profiles:
-            return config.profiles[profile_name]
+            return copy.deepcopy(config.profiles[profile_name])
         available = list(config.profiles)
         raise ConfigError(f"Profile '{profile_name}' not found. Available profiles: {available}")
     if config.default_profile is not None:
         if config.default_profile in config.profiles:
-            return config.profiles[config.default_profile]
+            return copy.deepcopy(config.profiles[config.default_profile])
         available = list(config.profiles)
         raise ConfigError(f"Default profile '{config.default_profile}' not found. Available profiles: {available}")
     if len(config.profiles) == 1:
-        return next(iter(config.profiles.values()))
+        return copy.deepcopy(next(iter(config.profiles.values())))
     available = list(config.profiles)
     if not available:
-        raise ConfigError("No profiles available")
+        raise ConfigError(f"No profiles available. Available profiles: {available}")
     raise ConfigError(f"Multiple profiles available and no choice specified. Available profiles: {available}")
 
 import copy
@@ -673,106 +673,102 @@ def merge_configs(
             scan=_merge_scan(merged.scan, file_config.scan),
         )
 
-    # Apply profile override to the selected profile.
-    if profile_override is not None:
-        key = merged.default_profile
-        if key is None:
-            if len(merged.profiles) == 1:
-                key = next(iter(merged.profiles))
-            else:
-                key = None
-        if key is not None and key in merged.profiles:
-            merged = AppConfig(
-                default_profile=merged.default_profile,
-                profiles={
-                    k: (_merge_profile(v, profile_override) if k == key else v)
-                    for k, v in merged.profiles.items()
-                },
-                analysis=merged.analysis,
-                execution=merged.execution,
-                output=merged.output,
-                scan=merged.scan,
-            )
-
-    # Apply CLI overrides.
-    if cli_overrides:
-        merged = copy.deepcopy(merged)
-        default_profile = cli_overrides.get("default_profile")
-        if default_profile is not None:
-            merged_default_profile = default_profile
-        else:
-            merged_default_profile = merged.default_profile
-
-        analysis = cli_overrides.get("analysis")
-        merged_analysis = _merge_analysis(merged.analysis, analysis) if analysis is not None else merged.analysis
-
-        execution = cli_overrides.get("execution")
-        merged_execution = _merge_execution(merged.execution, execution) if execution is not None else merged.execution
-
-        output = cli_overrides.get("output")
-        merged_output = _merge_output(merged.output, output) if output is not None else merged.output
-
-        scan = cli_overrides.get("scan")
-        merged_scan = _merge_scan(merged.scan, scan) if scan is not None else merged.scan
-
+    # Merge named profiles from CLI overrides (highest priority).
+    profiles_override = cli_overrides.get("profiles") if cli_overrides else None
+    if isinstance(profiles_override, dict):
         merged_profiles: dict[str, ProfileSettings] = dict(merged.profiles)
-        profiles_override = cli_overrides.get("profiles")
-        if profiles_override is not None and isinstance(profiles_override, dict):
-            for key, value in profiles_override.items():
-                if key in merged_profiles:
-                    merged_profiles[key] = _merge_profile(merged_profiles[key], value)
+        for key, value in profiles_override.items():
+            if key in merged_profiles:
+                merged_profiles[key] = _merge_profile(merged_profiles[key], value)
+            else:
+                if isinstance(value, ProfileSettings):
+                    merged_profiles[key] = copy.deepcopy(value)
                 else:
-                    if isinstance(value, ProfileSettings):
-                        merged_profiles[key] = copy.deepcopy(value)
-                    else:
-                        merged_profiles[key] = _merge_profile(
-                            ProfileSettings(
-                                base_url="",
-                                model=None,
-                                api_key_env=None,
-                                headers={},
-                                context_size=0,
-                                system_prompt_reserve=0,
-                                chat_template_reserve=0,
-                                output_token_reserve=0,
-                                max_file_tokens=0,
-                                max_summary_tokens=0,
-                                connect_timeout_seconds=0.0,
-                                read_timeout_seconds=0.0,
-                                generation=GenerationSettings(),
-                                extra_body={},
-                            ),
-                            value,
-                        )
-
-        selected_key = merged_default_profile
-        if selected_key is None:
-            if len(merged_profiles) == 1:
-                selected_key = next(iter(merged_profiles))
-        if selected_key is not None and selected_key in merged_profiles:
-            profile_override_fields: dict[str, Any] = {}
-            for key in (
-                "model", "base_url", "api_key_env", "headers", "context_size",
-                "system_prompt_reserve", "chat_template_reserve",
-                "output_token_reserve", "max_file_tokens", "max_summary_tokens",
-                "connect_timeout_seconds", "read_timeout_seconds",
-                "generation", "extra_body",
-            ):
-                if key in cli_overrides:
-                    profile_override_fields[key] = cli_overrides[key]
-            if profile_override_fields:
-                merged_profiles = {
-                    k: (_merge_profile(v, profile_override_fields) if k == selected_key else v)
-                    for k, v in merged_profiles.items()
-                }
-
+                    merged_profiles[key] = _merge_profile(copy.deepcopy(DEFAULT_PROFILE), value)
         merged = AppConfig(
-            default_profile=merged_default_profile,
+            default_profile=merged.default_profile,
             profiles=merged_profiles,
-            analysis=merged_analysis,
-            execution=merged_execution,
-            output=merged_output,
-            scan=merged_scan,
+            analysis=merged.analysis,
+            execution=merged.execution,
+            output=merged.output,
+            scan=merged.scan,
         )
+
+    explicit_profile = cast(str | None, cli_overrides.get("default_profile") if cli_overrides else None)
+
+    shared_profile_keys = (
+        "model", "base_url", "api_key_env", "headers", "context_size",
+        "system_prompt_reserve", "chat_template_reserve",
+        "output_token_reserve", "max_file_tokens", "max_summary_tokens",
+        "connect_timeout_seconds", "read_timeout_seconds",
+        "generation", "extra_body",
+    )
+    shared_profile: dict[str, Any] = {}
+    if cli_overrides:
+        for key in shared_profile_keys:
+            if key in cli_overrides:
+                shared_profile[key] = cli_overrides[key]
+
+    # Create a default profile when there are none, the file is missing,
+    # and profile parameters were passed via CLI or profile_override.
+    if (
+        not merged.profiles
+        and file_config is None
+        and explicit_profile is None
+        and (profile_override is not None or shared_profile)
+    ):
+        merged = AppConfig(
+            default_profile="default",
+            profiles={"default": copy.deepcopy(DEFAULT_PROFILE)},
+            analysis=merged.analysis,
+            execution=merged.execution,
+            output=merged.output,
+            scan=merged.scan,
+        )
+
+    # Determine the target profile.
+    final_profiles = dict(merged.profiles)
+    merged_default_profile = merged.default_profile
+    if profile_override is not None or shared_profile or explicit_profile is not None:
+        select_profile(merged, explicit_profile)
+        if explicit_profile is not None:
+            target_key = explicit_profile
+        elif merged.default_profile is not None:
+            target_key = merged.default_profile
+        else:
+            target_key = next(iter(merged.profiles))
+
+        # Apply profile_override and shared CLI profile parameters to the target profile.
+        target = final_profiles[target_key]
+        if profile_override is not None:
+            target = _merge_profile(target, profile_override)
+        if shared_profile:
+            target = _merge_profile(target, shared_profile)
+        final_profiles[target_key] = target
+
+        if explicit_profile is not None:
+            merged_default_profile = explicit_profile
+
+    # Apply remaining CLI overrides.
+    analysis = cli_overrides.get("analysis") if cli_overrides else None
+    merged_analysis = _merge_analysis(merged.analysis, analysis) if analysis is not None else merged.analysis
+
+    execution = cli_overrides.get("execution") if cli_overrides else None
+    merged_execution = _merge_execution(merged.execution, execution) if execution is not None else merged.execution
+
+    output = cli_overrides.get("output") if cli_overrides else None
+    merged_output = _merge_output(merged.output, output) if output is not None else merged.output
+
+    scan = cli_overrides.get("scan") if cli_overrides else None
+    merged_scan = _merge_scan(merged.scan, scan) if scan is not None else merged.scan
+
+    merged = AppConfig(
+        default_profile=merged_default_profile,
+        profiles=final_profiles,
+        analysis=merged_analysis,
+        execution=merged_execution,
+        output=merged_output,
+        scan=merged_scan,
+    )
 
     return merged
