@@ -1,0 +1,21 @@
+{
+  "url": "http://127.0.0.1:8080/v1/chat/completions",
+  "model": "/mnt/data/llm-models/inkling-2-mini/Inkling-2-Mini-Q8_0.gguf",
+  "parameters": {
+    "max_completion_tokens": 16384,
+    "temperature": 0.6,
+    "reasoning_effort": "low",
+    "store": false,
+    "stream": false
+  },
+  "project_root": ".",
+  "input_files": ["docs/tasks/TASK-015.002.md"],
+  "edit_files": [],
+  "new_files": [
+    "tmp/subtasks/TASK-015.002.001.md",
+    "tmp/subtasks/TASK-015.002.002.md"
+  ],
+  "prompt_file": "prompt-decompose-test.md",
+  "timeout_seconds": 3600,
+  "log_dir": "tmp/local-agent"
+}

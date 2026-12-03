@@ -1,4 +1,4 @@
-Split the task in docs/tasks/TASK-015.002.md into two tasks to be executed in parallel by two independent developers.
+wplit the task in docs/tasks/TASK-015.002.md into two tasks to be executed in parallel by two independent developers.
 
 One developer will write the implementation, the other will write the tests.
 

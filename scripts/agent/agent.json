@@ -9,17 +9,10 @@
     "stream": false
   },
   "project_root": ".",
-  "input_files": [
-    "tmp/subtasks/TASK-015.002.001.md",
-    "tmp/subtasks/TASK-015.002.001.001.md",
-    "tmp/subtasks/TASK-015.002.001.002.md"
-  ],
-  "edit_files": [
-    "tmp/subtasks/TASK-015.002.001.001.md",
-    "tmp/subtasks/TASK-015.002.001.002.md"
-  ],
+  "input_files": [],
+  "edit_files": [],
   "new_files": [],
-  "prompt_file": "prompt-decompose-review.md",
+  "prompt_file": "prompt.md",
   "timeout_seconds": 3600,
   "log_dir": "tmp/local-agent"
 }
